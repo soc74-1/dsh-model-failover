@@ -1,6 +1,6 @@
 # Installing dsh-model-failover on another machine
 
-## 1. Copy the bundle folder
+## 1. Copy the bundle folder (optional — see step 4 for the no-clone route)
 
 Clone the repo on the target machine (or copy this folder by any means):
 
@@ -31,15 +31,30 @@ the files).
   is portable (`~` expands to the running user's home). Set `false` for
   memory-only (dead list resets on restart).
 
+Installing straight from GitHub (step 4, option A) uses the repository's
+values as-is; adapt afterwards by editing the `model-failover` row in the
+target profile's `cordis.patch.yml` (the row lives there after any
+install) and restarting DSH.
+
 ## 4. Install
 
 Either way works; both apply to every session in the profile and survive
 restarts:
 
-- **Web GUI:** Plugins → **Add plugin** → select the copied folder.
-- **The DSH agent on that machine:** ask it to install the bundle with
-  `plugin_manager` `install_bundle` and the folder's absolute path as
-  `target`.
+- **Option A — straight from GitHub (no clone):** in DSH, **Plugins →
+  Add plugin**, paste the repository address:
+
+      https://github.com/<you>/dsh-model-failover
+
+  DSH checks github.com connectivity first, then clones the default
+  branch and installs the bundle. A public repo needs no credentials;
+  the same box also accepts an npm package name or an absolute local
+  path.
+- **Option B — from a copied folder:**
+  - **Web GUI:** Plugins → **Add plugin** → select the copied folder.
+  - **The DSH agent on that machine:** ask it to install the bundle with
+    `plugin_manager` `install_bundle` and the folder's absolute path as
+    `target`.
 
 Check the result: the install response should report
 `application: "applied"` with empty `warnings`, and the **model-failover**
