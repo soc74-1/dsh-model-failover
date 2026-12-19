@@ -21,15 +21,19 @@ the files).
   belong to that version family).
 - A DSH profile with an LLM provider serving the models in the chain.
 
-## 3. Adapt `cordis.patch.yml` (inside the copied folder)
+## 3. (Optional) Adapt `cordis.patch.yml`
+
+Only to override the auto-derived chain or restrict providers. With the
+shipped defaults a fresh machine works out of the box: install → restart
+→ done (the chain derives itself from the machine's model catalog).
 
 - `provider:` — optional filter. The shipped default `""` covers ANY
   provider the session uses (the safe default on a new machine); set a
   provider id (e.g. `custom`) to restrict the chain to one.
-- `models:` — the fallback chain: the models YOUR LLM server serves, in
-  failover order (copy the ids from that profile's provider row `models:`
-  list). Order is the failover order and wraps around. Empty = failover
-  disabled (a warning is logged at startup).
+- `models:` — optional override of the auto-derived chain: list the models
+  YOUR LLM server serves in failover order (order wraps around). Empty
+  (default) = derived at runtime from the machine's model catalog.
+  Pin `reasoningEffort` per entry to force a level.
 - `deadCacheFile:` — the default `~/.dsh/model-failover-dead-models.json`
   is portable (`~` expands to the running user's home). Set `false` for
   memory-only (dead list resets on restart).
@@ -79,6 +83,10 @@ http_404, unsupported_reasoning_effort
 
 (Its settings live in `~/.dsh/dsh-auto-continue.json`, loaded once at
 startup; the GUI/settings panel can edit them live.)
+
+Machines that installed an earlier release may carry a shorter error-codes
+list; extend it to the full set above once (live-editable in dsh-auto-
+continue's settings panel — its settings file loads at startup only).
 
 ## 6. Verify
 

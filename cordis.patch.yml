@@ -22,9 +22,13 @@
         # entry only to force a specific level for that model, e.g.
         #   - model: mistral-5-nano
         #     reasoningEffort: low
-        # The only machine-specific input: the models YOUR LLM server serves,
-        # in failover order (copy the ids from your provider row's models:
-        # list). Empty = failover disabled; a warning is logged at startup.
+        # Optional override: the models YOUR LLM server serves, in failover
+        # order (copy the ids from your provider row's models: list). Empty
+        # (the default) = the chain is auto-derived at runtime from the
+        # machine's own model catalog (every configured provider, catalog
+        # order), so a fresh machine needs no edits here. Set an explicit
+        # list to override order or restrict scope. To disable failover
+        # entirely, set `disabled: true` on this row.
         models: []
         # Example:
         # models:

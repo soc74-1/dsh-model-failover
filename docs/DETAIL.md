@@ -24,7 +24,10 @@ picker.
 - **Chain.** The chain is an ordered list of alternatives, not a one-way
   ladder: when the current route appears in it, every OTHER entry is a
   candidate, starting with the one after the failed route and wrapping
-  around. A route outside the chain tries the whole chain in order. The
+  around. A route outside the chain tries the whole chain in order. Since
+v0.12 an empty configured chain derives itself at runtime from the
+machine's model catalog (`modelController.catalog()`, falling back to
+`llm.listProviders()`/`listModels()`), lazily and non-blocking. The
   selected route is recorded via the first-class `AgentModel.select()`
   path (a durable `model/selection` session event); `maxFailoversPerSession`
   (`0` = unlimited) bounds cycling when every model fails.

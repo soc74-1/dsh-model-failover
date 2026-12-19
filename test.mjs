@@ -2,13 +2,14 @@ const m = await import('./index.js')
 let pass = 0, fail = 0
 function check(name, cond) { cond ? pass++ : fail++; console.log((cond ? 'PASS' : 'FAIL') + '  ' + name) }
 
-async function setup(config) {
+async function setup(config, services = {}) {
   const listeners = {}
   const warns = []
   const infos = []
   const ctx = {
     logger: { info: (msg) => infos.push(String(msg)), warn: (msg) => warns.push(String(msg)) },
     on: (name, fn) => { listeners[name] = fn },
+    get: (name) => services[name],
   }
   await m.apply(ctx, config)
   return {
@@ -479,8 +480,90 @@ fs.rmSync(CACHE, { force: true })
   const agent = makeAgent({ provider: 'custom', model: 'a' })
   await onFail(payload(agent, dead()), async () => {})
   check('v0.11: empty chain does not switch', agent.selected === undefined)
-  check('v0.11: empty chain logs why', infos.some((s) => s.includes('chain is empty')))
+  check('v0.11/v0.12: empty chain with no catalog logs why', infos.some((s) => s.includes('no routes available')))
   check('v0.11: empty chain warns at apply', warns.some((s) => s.includes('stays passive')))
+}
+
+// v0.12: empty chain auto-derives from the machine's model catalog.
+{
+  const services = { modelController: { catalog: async () => ({ groups: [
+    { id: 'p1', name: 'P1', models: [{ id: 'm1' }, { id: 'm2' }] },
+    { id: 'p2', name: 'P2', models: [{ id: 'm3' }] },
+  ] }) } }
+  const { onFail, infos } = await setup({ models: [] }, services)
+  await new Promise((r) => setTimeout(r, 0))
+  check('v0.12: catalog derivation logged once', infos.filter((s) => s.includes('derived')).length === 1)
+  const agent = makeAgent({ provider: 'p1', model: 'm1' })
+  await onFail(payload(agent, dead(), 'p1'), async () => {})
+  check('v0.12: derived chain switches with provider', agent.selected?.provider === 'p1' && agent.selected?.model === 'm2')
+}
+{
+  const services = { llm: { listProviders: () => [{ id: 'p1', name: 'P1' }], listModels: async () => [{ id: 'm1' }, { id: 'm2' }] } }
+  const { onFail } = await setup({ models: [] }, services)
+  const agent = makeAgent({ provider: 'p1', model: 'm1' })
+  await onFail(payload(agent, dead(), 'p1'), async () => {})
+  check('v0.12: llm fallback derivation switches', agent.selected?.model === 'm2' && agent.selected?.provider === 'p1')
+}
+{
+  const services = {}
+  const { onFail, warns } = await setup({ models: [] }, services)
+  let delegated = false
+  const agent = makeAgent({ provider: 'p1', model: 'm1' })
+  await onFail(payload(agent, dead(), 'p1'), async () => { delegated = true })
+  check('v0.12: no catalog stays passive', delegated && agent.selected === undefined)
+  check('v0.12: no catalog warns', warns.some((s) => s.includes('stays passive')))
+  services.modelController = { catalog: async () => ({ groups: [{ id: 'p1', models: [{ id: 'm1' }, { id: 'm2' }] }] }) }
+  await onFail(payload(agent, dead(), 'p1'), async () => {})
+  check('v0.12: late-mounting service derives on next trigger', agent.selected?.model === 'm2')
+}
+{
+  const calls = []
+  const services = { modelController: { catalog: async () => { calls.push(1); return { groups: [] } } } }
+  const { onFail } = await setup({ models: [{ model: 'x' }] }, services)
+  const agent = makeAgent({ provider: 'p1', model: 'dead' })
+  await onFail(payload(agent, dead(), 'p1'), async () => {})
+  check('v0.12: explicit models never consult the catalog', calls.length === 0 && agent.selected?.model === 'x')
+}
+{
+  const services = { modelController: { catalog: async () => ({ groups: [
+    { id: 'p1', models: [{ id: 'm1' }] }, { id: 'p2', models: [{ id: 'm2' }, { id: 'm3' }] },
+  ] }) } }
+  const { onFail, infos } = await setup({ models: [], provider: 'p2' }, services)
+  await new Promise((r) => setTimeout(r, 0))
+  const line = infos.find((s) => s.includes('derived')) ?? ''
+  check('v0.12: provider filter restricts derivation', line.includes('derived 2 routes') && line.includes('p2/m2') && !line.includes('p1/m1'))
+}
+{
+  const { default: fs } = await import('node:fs')
+  const { default: os } = await import('node:os')
+  const { default: path } = await import('node:path')
+  const tmp = path.join(os.tmpdir(), `mf-v12-${process.pid}.json`)
+  const services = { llm: { listProviders: () => [{ id: 'p1' }], listModels: async () => [{ id: 'm1' }, { id: 'm2' }] } }
+  const { onFail, onInbox } = await setup({ models: [], deadCacheFile: tmp }, services)
+  await new Promise((r) => setTimeout(r, 0))
+  const agent = makeAgent({ provider: 'p1', model: 'm1' })
+  await onFail(payload(agent, dead(), 'p1'), async () => {})
+  check('v0.12 e2e: switch writes dead cache', agent.selected?.model === 'm2' && fs.existsSync(tmp))
+  const agent2 = makeAgent({ provider: 'p1', model: 'm1' })
+  await onInbox({ agent: agent2, message: {} })
+  check('v0.12 e2e: proactive path uses cached derived chain', agent2.selected?.model === 'm2')
+  fs.rmSync(tmp, { force: true })
+  const { onInbox: onInbox2 } = await setup({ models: [] }, {})
+  const agent3 = makeAgent({ provider: 'p1', model: 'm1' })
+  await onInbox2({ agent: agent3, message: {} })
+  check('v0.12: proactive path never blocks without catalog', agent3.selected === undefined)
+}
+{
+  let boom = true
+  const services = { modelController: { catalog: async () => { if (boom) throw new Error('boom'); return { groups: [{ id: 'p1', models: [{ id: 'm1' }, { id: 'm2' }] }] } } } }
+  const { onFail, warns } = await setup({ models: [] }, services)
+  let delegated = false
+  const agent = makeAgent({ provider: 'p1', model: 'm1' })
+  await onFail(payload(agent, dead(), 'p1'), async () => { delegated = true })
+  check('v0.12: throwing catalog delegates, warns once', delegated && warns.filter((s) => s.includes('stays passive')).length === 1)
+  boom = false
+  await onFail(payload(agent, dead(), 'p1'), async () => {})
+  check('v0.12: retries derivation on next trigger', agent.selected?.model === 'm2')
 }
 
 console.log(`\n${pass} passed, ${fail} failed`)

@@ -26,6 +26,16 @@
  *   "model not found" surfaces as `PI_AI_ERROR` with the provider text in
  *   `failure.message` (dsh-llm-pi-ai src/stream.ts classifyPiAiError).
  *   Hence the broad defaults below plus `failoverMessagePatterns`.
+ * - v0.12 auto-derivation: an empty `models:` no longer means "disabled" —
+ *   the chain is derived at runtime from the machine's own model catalog
+ *   (`modelController.catalog()` groups on DSH 0.3.0+, falling back to
+ *   `llm.listProviders()`/`llm.listModels()` on older hosts; both optional,
+ *   looked up defensively via ctx.get / ctx[name]). Derivation is lazy and
+ *   never blocks mount: fire-and-forget at apply(), await-on-first-use in
+ *   the reactive path, cached-chain-only in the proactive path. Failures
+ *   warn once and retry on the next trigger (services may mount late).
+ *   Explicit `models:` always wins; disable the plugin entirely with the
+ *   cordis-native row `disabled: true`.
  * - Failover state is a derived per-session counter (WeakMap). The durable
  *   record of every switch is the session's own `model/selection` events;
  *   no new session event types are introduced.
@@ -351,10 +361,81 @@ export async function apply(ctx, rawConfig) {
     return undefined
   }
 
-  const chain = config.models
-  if (chain.length === 0) {
-    ctx.logger.warn('model-failover: no fallback chain configured ("models" is empty); the plugin stays passive')
+  // v0.12: an empty chain is no longer "disabled" — it is auto-derived from
+  // the machine's own model catalog (modelController.catalog() on DSH 0.3.0+,
+  // falling back to llm.listProviders()/listModels() on older hosts), so a
+  // fresh machine works with zero profile edits. Explicit `models:` config
+  // keeps winning untouched. Derivation is lazy and never blocks mount:
+  // fire-and-forget at apply(), await-on-first-use in the reactive path,
+  // cached-chain-only in the proactive path. Failures warn once and the
+  // derivation retries on the next trigger (services may mount late).
+  let chain = config.models
+  let derived = false
+  let deriveWarned = false
+  const getService = (name) => {
+    try {
+      if (typeof ctx.get === 'function') {
+        const svc = ctx.get(name)
+        if (svc !== undefined && svc !== null) return svc
+      }
+    } catch { /* service lookup must never throw here */ }
+    try {
+      const svc = ctx[name]
+      if (svc !== undefined && svc !== null) return svc
+    } catch {}
+    return undefined
   }
+  async function deriveFromCatalog() {
+    const mc = getService('modelController')
+    if (mc && typeof mc.catalog === 'function') {
+      const catalog = await mc.catalog()
+      const entries = []
+      for (const group of catalog?.groups ?? []) {
+        if (config.provider && group.id !== config.provider) continue
+        for (const model of group.models ?? []) {
+          if (model && typeof model.id === 'string' && model.id !== '') {
+            entries.push({ model: model.id, provider: group.id })
+          }
+        }
+      }
+      if (entries.length > 0) return entries
+    }
+    const llm = getService('llm')
+    if (llm && typeof llm.listProviders === 'function' && typeof llm.listModels === 'function') {
+      const entries = []
+      for (const provider of llm.listProviders()) {
+        if (config.provider && provider.id !== config.provider) continue
+        for (const model of await llm.listModels(provider.id)) {
+          if (model && typeof model.id === 'string' && model.id !== '') {
+            entries.push({ model: model.id, provider: provider.id })
+          }
+        }
+      }
+      if (entries.length > 0) return entries
+    }
+    return []
+  }
+  async function tryDerive() {
+    if (chain.length > 0 || derived) return chain
+    try {
+      const entries = await deriveFromCatalog()
+      if (entries.length > 0) {
+        chain = entries
+        derived = true
+        ctx.logger.info(`model-failover: models chain is empty; derived ${entries.length} routes from the model catalog: ${entries.map((e) => `${e.provider}/${e.model}`).join(', ')} (set models: in this row's config to override)`)
+      } else if (!deriveWarned) {
+        deriveWarned = true
+        ctx.logger.warn('model-failover: no model catalog available; the plugin stays passive (derivation retries on the next failure)')
+      }
+    } catch (err) {
+      if (!deriveWarned) {
+        deriveWarned = true
+        ctx.logger.warn(`model-failover: chain derivation failed (${err && err.message ? err.message : err}); the plugin stays passive (derivation retries on the next failure)`)
+      }
+    }
+    return chain
+  }
+  if (chain.length === 0) void tryDerive().catch(() => {})
 
   const routeKey = (provider, model) => `${provider}/${model}`
 
@@ -443,8 +524,9 @@ export async function apply(ctx, rawConfig) {
       ctx.logger.info(`model-failover: session provider "${payload.provider}" is outside the configured filter "${onlyProvider}"; delegating (set provider: "" to cover any provider)`)
       return next()
     }
+    if (chain.length === 0) await tryDerive() // await-on-first-use: this path is already the failure path
     if (chain.length === 0) {
-      ctx.logger.info("model-failover: models chain is empty; delegating (list your LLM server's models under models: in this row's config)")
+      ctx.logger.info('model-failover: no routes available (chain empty, derivation yielded nothing); delegating')
       return next()
     }
 

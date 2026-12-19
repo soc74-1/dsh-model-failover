@@ -63,10 +63,14 @@ machine-specific input: list the models your LLM server serves (copy the
 ids from your provider row's `models:` list), in failover order.
 `provider: ""` (the shipped default) covers whatever provider the session
 uses; set a provider id to restrict the chain to one. An empty `models:`
-disables failover with a warning in the DSH log at startup — and every
-path that declines to switch (provider-filter mismatch, empty chain, no
-live alternative, budget reached) logs why, so a stuck session always
-explains itself in the log.
+(the shipped default) auto-derives the chain at runtime from the machine's
+own model catalog — every configured provider and model, in catalog order
+— so a fresh machine needs **no** profile edits: install, restart, done.
+Set an explicit list only to override order or restrict scope; disable
+failover entirely with `disabled: true` on the row. Every path that
+declines to switch (provider-filter mismatch, no catalog, no live
+alternative, budget reached) logs why, so a stuck session always explains
+itself in the log.
 
 ## Tests
 
