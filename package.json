@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-model-failover",
-  "version": "0.1.0",
+  "version": "0.11.0",
   "private": true,
   "description": "Automatic model failover for DeepSeek Harness sessions: move to the next configured model when the current one is not served",
   "type": "module",
