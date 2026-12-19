@@ -1,0 +1,7 @@
+# Local state and backups — never published
+backup-pre-install/
+AGENTS.md
+STATUS.md
+*.tmp
+model-failover-dead-models.json
+node_modules/

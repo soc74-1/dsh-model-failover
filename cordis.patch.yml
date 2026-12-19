@@ -1,0 +1,48 @@
+# Bundle layer: inserts the model-failover plugin.
+# The profile's own patch layer is applied after this one and a matching
+# `id` override replaces the complete config below.
+- insert:
+    - id: model-failover
+      name: '@local/dsh-model-failover'
+      config:
+        # Only fail over on the "custom" provider route. Remove to cover any provider.
+        provider: custom
+        # Fallback chain: an ordered list of alternatives, not a one-way
+        # ladder — when the current model fails, every OTHER entry is tried
+        # in order starting after the failed one (wrapping around). Reorder
+        # or edit to match the models your LLM server currently serves.
+        # Thinking levels are remembered per model HOST-WIDE: each model
+        # comes back at the level it last ran at (observed at every step,
+        # including manual picker changes; the plugin's own failover choices
+        # are excluded so only your choices teach the memory). A model with
+        # no recorded level runs at its own profile default — the failed
+        # model's level is never carried over. Pin `reasoningEffort` on an
+        # entry only to force a specific level for that model, e.g.
+        #   - model: mistral-5-nano
+        #     reasoningEffort: low
+        models:
+          - model: qwen4-35b-a3b
+          - model: mistral-5-nano
+        # Persistent dead-model cache: survives host restarts and plugin
+        # reinstalls (the TTL timestamp travels with each entry, so a restart
+        # does not reset the clock). '~/...' resolves under the current
+        # user's home, so the same config works on any machine. Set to false
+        # for memory-only.
+        deadCacheFile: ~/.dsh/model-failover-dead-models.json
+        # Defaults (uncomment to change):
+        # failoverCodes: [UNKNOWN_MODEL, MODEL_UNSUPPORTED, HTTP_404, PI_AI_ERROR,
+        #   SERVER, TRANSPORT, TIMEOUT, STREAM_CLOSED, EMPTY_RESPONSE,
+        #   MALFORMED_RESPONSE, UNSUPPORTED_REASONING_EFFORT]
+        # failoverStatuses: [404]
+        # failoverMessagePatterns:  # case-insensitive, trigger regardless of code
+        #   - 'model[^\n]{0,80}(not found|does not exist|unknown|unsupported|not served|no longer)'
+        #   - 'model_not_found'
+        #   - 'no model named'
+        # maxFailoversPerSession: 0   # 0 = unlimited
+        # deadModelTtlMs: 600000      # how long a dead-model failure keeps a route
+        #   out of the PROACTIVE path: when a message arrives for a session whose
+        #   current model recently failed with a dead-model error, the session is
+        #   switched to the next live route BEFORE the turn starts — no failed
+        #   turn, no error row (in a fresh session the switch is completely
+        #   invisible). 0 disables proactive avoidance. Entries expire after the
+        #   TTL so a recovered model is retried.

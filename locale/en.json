@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Model failover",
+    "description": "Moves a session to the next model in a configured chain when its model request fails with a dead-model error (unknown model, unsupported model, HTTP 404). The session continues on the new model from the next message, with DSH's automatic model-change notice; transient failures are left to the provider retry policy.",
+    "detail": "docs/DETAIL.md"
+  }
+}
