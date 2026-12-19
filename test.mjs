@@ -5,8 +5,9 @@ function check(name, cond) { cond ? pass++ : fail++; console.log((cond ? 'PASS' 
 async function setup(config) {
   const listeners = {}
   const warns = []
+  const infos = []
   const ctx = {
-    logger: { info: () => {}, warn: (msg) => warns.push(String(msg)) },
+    logger: { info: (msg) => infos.push(String(msg)), warn: (msg) => warns.push(String(msg)) },
     on: (name, fn) => { listeners[name] = fn },
   }
   await m.apply(ctx, config)
@@ -15,6 +16,7 @@ async function setup(config) {
     onPreStep: listeners['agent/pre-step'],
     onInbox: listeners['agent/inbox/inserted'],
     warns,
+    infos,
   }
 }
 
@@ -455,6 +457,30 @@ fs.rmSync(CACHE, { force: true })
   const warnThere = h.warns.some((w) => w.includes(TILDE_NAME))
   check('v0.10b: ~ expands to homedir (persisted or attempted there)', fileThere || warnThere)
   try { fs.rmSync(TILDE, { force: true }) } catch {}
+}
+
+// v0.11: machine-agnostic defaults — provider filter off by default, every
+// bail path logs why, an empty chain is a loud no-op.
+{
+  const { onFail } = await setup({ provider: '', models: [{ model: 'b' }] })
+  const agent = makeAgent({ provider: 'whatever', model: 'a' })
+  await onFail(payload(agent, dead('404 model a not found'), 'whatever'), async () => {})
+  check('v0.11: provider "" covers any provider (switch happens)', agent.selected?.model === 'b')
+}
+{
+  const { onFail, infos } = await setup({ provider: 'p1', models: [{ model: 'b' }] })
+  const agent = makeAgent({ provider: 'p2', model: 'a' })
+  await onFail(payload(agent, dead(), 'p2'), async () => {})
+  check('v0.11: provider mismatch does not switch', agent.selected === undefined)
+  check('v0.11: provider mismatch logs why', infos.some((s) => s.includes('outside the configured filter')))
+}
+{
+  const { onFail, infos, warns } = await setup({ models: [] })
+  const agent = makeAgent({ provider: 'custom', model: 'a' })
+  await onFail(payload(agent, dead()), async () => {})
+  check('v0.11: empty chain does not switch', agent.selected === undefined)
+  check('v0.11: empty chain logs why', infos.some((s) => s.includes('chain is empty')))
+  check('v0.11: empty chain warns at apply', warns.some((s) => s.includes('stays passive')))
 }
 
 console.log(`\n${pass} passed, ${fail} failed`)

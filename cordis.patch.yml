@@ -5,8 +5,10 @@
     - id: model-failover
       name: '@local/dsh-model-failover'
       config:
-        # Only fail over on the "custom" provider route. Remove to cover any provider.
-        provider: custom
+        # Provider filter (optional). "" covers ANY provider the session uses
+        # — the safe default when copying this bundle to another machine.
+        # Set a provider id (e.g. custom) to restrict the chain to one.
+        provider: ""
         # Fallback chain: an ordered list of alternatives, not a one-way
         # ladder — when the current model fails, every OTHER entry is tried
         # in order starting after the failed one (wrapping around). Reorder
@@ -20,9 +22,14 @@
         # entry only to force a specific level for that model, e.g.
         #   - model: mistral-5-nano
         #     reasoningEffort: low
-        models:
-          - model: qwen4-35b-a3b
-          - model: mistral-5-nano
+        # The only machine-specific input: the models YOUR LLM server serves,
+        # in failover order (copy the ids from your provider row's models:
+        # list). Empty = failover disabled; a warning is logged at startup.
+        models: []
+        # Example:
+        # models:
+        #   - model: some-model-a
+        #   - model: some-model-b
         # Persistent dead-model cache: survives host restarts and plugin
         # reinstalls (the TTL timestamp travels with each entry, so a restart
         # does not reset the clock). '~/...' resolves under the current

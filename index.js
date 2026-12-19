@@ -439,8 +439,14 @@ export async function apply(ctx, rawConfig) {
     if (!triggered) return next()
 
     const onlyProvider = config.provider
-    if (onlyProvider !== undefined && payload.provider !== onlyProvider) return next()
-    if (chain.length === 0) return next()
+    if (onlyProvider !== undefined && payload.provider !== onlyProvider) {
+      ctx.logger.info(`model-failover: session provider "${payload.provider}" is outside the configured filter "${onlyProvider}"; delegating (set provider: "" to cover any provider)`)
+      return next()
+    }
+    if (chain.length === 0) {
+      ctx.logger.info("model-failover: models chain is empty; delegating (list your LLM server's models under models: in this row's config)")
+      return next()
+    }
 
     const agent = payload.agent
     const current = agent.model.current()

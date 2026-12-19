@@ -56,6 +56,18 @@ All config lives in the `model-failover` row of `cordis.patch.yml`:
 | `deadModelTtlMs` | `600000` | how long a dead-model mark lasts (0 disables proactive avoidance) |
 | `deadCacheFile` | `~/.dsh/model-failover-dead-models.json` | persistent dead cache (`false` = memory-only) |
 
+## Any model, any provider
+
+The plugin has no hard-coded models or providers. `models:` is the only
+machine-specific input: list the models your LLM server serves (copy the
+ids from your provider row's `models:` list), in failover order.
+`provider: ""` (the shipped default) covers whatever provider the session
+uses; set a provider id to restrict the chain to one. An empty `models:`
+disables failover with a warning in the DSH log at startup — and every
+path that declines to switch (provider-filter mismatch, empty chain, no
+live alternative, budget reached) logs why, so a stuck session always
+explains itself in the log.
+
 ## Tests
 
 ```

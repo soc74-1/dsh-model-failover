@@ -23,10 +23,13 @@ the files).
 
 ## 3. Adapt `cordis.patch.yml` (inside the copied folder)
 
-- `provider:` — the provider id used in that profile's config (this
-  deployment uses `custom`; check the target's provider id).
-- `models:` — the chain of models the target's LLM server serves. Order
-  is the failover order and wraps around.
+- `provider:` — optional filter. The shipped default `""` covers ANY
+  provider the session uses (the safe default on a new machine); set a
+  provider id (e.g. `custom`) to restrict the chain to one.
+- `models:` — the fallback chain: the models YOUR LLM server serves, in
+  failover order (copy the ids from that profile's provider row `models:`
+  list). Order is the failover order and wraps around. Empty = failover
+  disabled (a warning is logged at startup).
 - `deadCacheFile:` — the default `~/.dsh/model-failover-dead-models.json`
   is portable (`~` expands to the running user's home). Set `false` for
   memory-only (dead list resets on restart).
